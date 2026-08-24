@@ -45,7 +45,7 @@
         }
         .form-group { margin-bottom: 20px; }
         label { display: block; font-size: 1.2rem; font-weight: bold; margin-bottom: 10px; color: var(--accent-yellow); }
-        input[type="file"] {
+        input[type="file"], input[type="password"] {
             width: 100%;
             padding: 15px;
             background: #0f172a;
@@ -93,6 +93,13 @@
 
         <main>
             <section class="card">
+                <!-- Campo seguro para informar a API Key sem expor no GitHub -->
+                <div class="form-group">
+                    <label for="apiKeyInput">Informe sua Chave API Gemini:</label>
+                    <input type="password" id="apiKeyInput" placeholder="Cole sua chave aqui..." 
+                           oninput="localStorage.setItem('GEMINI_KEY', this.value.trim())">
+                </div>
+
                 <div class="form-group">
                     <label for="imgUpload">Selecione uma imagem do seu dispositivo:</label>
                     <input type="file" id="imgUpload" accept="image/*">
@@ -111,16 +118,22 @@
     </div>
 
     <script>
-        // COLE SUA CHAVE ABAIXO:
-        const GEMINI_API_KEY = "AQ.Ab8RN6I0JESqnVyNYBxZHIWA9jvunbHeuk0OA-EU3gMjPihxXQ";
-
         const imgUpload = document.getElementById('imgUpload');
         const preview = document.getElementById('preview');
         const btnAnalyze = document.getElementById('btnAnalyze');
         const btnViewImage = document.getElementById('btnViewImage');
         const resultBox = document.getElementById('resultBox');
+        const apiKeyInput = document.getElementById('apiKeyInput');
 
         let currentImageObjectURL = null;
+
+        // Ao carregar a página, busca a chave salva no navegador
+        window.addEventListener('DOMContentLoaded', () => {
+            const chaveSalva = localStorage.getItem('GEMINI_KEY');
+            if (chaveSalva && apiKeyInput) {
+                apiKeyInput.value = chaveSalva;
+            }
+        });
 
         imgUpload.addEventListener('change', (e) => {
             const file = e.target.files[0];
@@ -158,9 +171,9 @@
             });
         }
 
-        async function chamarGemini(file, modelName) {
+        async function chamarGemini(file, apiKey, modelName) {
             const base64Data = await fileToBase64(file);
-            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${GEMINI_API_KEY}`;
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
 
             const response = await fetch(endpoint, {
                 method: 'POST',
@@ -181,9 +194,11 @@
 
         btnAnalyze.addEventListener('click', async () => {
             const file = imgUpload.files[0];
+            // Captura a chave atual salva ou informada no campo de texto
+            const currentApiKey = apiKeyInput.value.trim() || localStorage.getItem('GEMINI_KEY');
 
-            if (!GEMINI_API_KEY) {
-                const msg = "Insira a chave da API no código.";
+            if (!currentApiKey) {
+                const msg = "Por favor, informe sua chave de API no campo indicado acima.";
                 resultBox.innerHTML = `<strong>Aviso:</strong> ${msg}`;
                 speak(msg);
                 return;
@@ -202,25 +217,25 @@
             btnAnalyze.disabled = true;
 
             try {
-    // Usa APENAS o modelo exigido pela sua chave na API
-    let res = await chamarGemini(file, 'gemini-3.6-flash');
+                // Utiliza a chave digitada e o modelo gemini-3.6-flash
+                let res = await chamarGemini(file, currentApiKey, 'gemini-3.6-flash');
 
-    if (res.ok && res.data.candidates && res.data.candidates[0].content.parts[0].text) {
-        const description = res.data.candidates[0].content.parts[0].text;
-        resultBox.innerHTML = `<strong>Audiodescrição:</strong> ${description}`;
-        speak("Audiodescrição gerada: " + description);
-    } else if (res.data.error) {
-        throw new Error(res.data.error.message || "Erro na API");
-    } else {
-        throw new Error("Resposta inesperada da API.");
-    }
-} catch (error) {
-    console.error(error);
-    resultBox.innerHTML = `<strong>Erro:</strong> ${error.message}`;
-    speak("Ocorreu um erro ao processar a imagem.");
-} finally {
-    btnAnalyze.disabled = false;
-}
+                if (res.ok && res.data.candidates && res.data.candidates[0].content.parts[0].text) {
+                    const description = res.data.candidates[0].content.parts[0].text;
+                    resultBox.innerHTML = `<strong>Audiodescrição:</strong> ${description}`;
+                    speak("Audiodescrição gerada: " + description);
+                } else if (res.data.error) {
+                    throw new Error(res.data.error.message || "Erro na API");
+                } else {
+                    throw new Error("Resposta inesperada da API.");
+                }
+            } catch (error) {
+                console.error(error);
+                resultBox.innerHTML = `<strong>Erro:</strong> ${error.message}`;
+                speak("Ocorreu um erro ao processar a imagem.");
+            } finally {
+                btnAnalyze.disabled = false;
+            }
         });
     </script>
 </body>
