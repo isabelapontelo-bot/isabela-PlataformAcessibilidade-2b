@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Leitor de Imagens e Fotos - IA</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --card-border: #334155;
+            --text-main: #ffffff;
+            --accent-yellow: #facc15;
+            --accent-blue: #38bdf8;
+            --accent-green: #22c55e;
+            --focus-ring: #facc15;
+        }
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            padding: 20px;
+            line-height: 1.6;
+        }
+        .container { max-width: 800px; margin: 0 auto; }
+        .nav-back {
+            display: inline-block;
+            background: #334155;
+            color: #fff;
+            padding: 10px 20px;
+            text-decoration: none;
+            border-radius: 6px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            border: 2px solid #fff;
+        }
+        header h1 { color: var(--accent-blue); margin-bottom: 10px; font-size: 2.2rem; }
+        .card {
+            background: var(--card-bg);
+            border: 3px solid var(--card-border);
+            border-radius: 12px;
+            padding: 30px;
+            margin-top: 20px;
+        }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; font-size: 1.2rem; font-weight: bold; margin-bottom: 10px; color: var(--accent-yellow); }
+        input[type="file"] {
+            width: 100%;
+            padding: 15px;
+            background: #0f172a;
+            border: 2px solid var(--card-border);
+            color: #fff;
+            border-radius: 8px;
+            font-size: 1.1rem;
+        }
+        .btn {
+            background: var(--accent-blue);
+            color: #000;
+            font-size: 1.2rem;
+            font-weight: bold;
+            padding: 16px 28px;
+            border: 3px solid #fff;
+            border-radius: 8px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 15px;
+        }
+        .btn-view {
+            background: var(--accent-green);
+            display: none;
+        }
+        .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .status-box {
+            background: #0f172a;
+            border-left: 6px solid var(--accent-blue);
+            padding: 15px;
+            margin-top: 20px;
+            font-size: 1.2rem;
+            min-height: 80px;
+            word-break: break-word;
+        }
+        #preview { max-width: 100%; height: auto; border-radius: 8px; margin-top: 15px; display: none; border: 2px solid var(--card-border); }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a href="index.html" class="nav-back">&larr; Voltar ao Menu Principal</a>
+        <header>
+            <h1>Leitor e Descritor de Imagens por IA</h1>
+            <p>Anexe uma foto ou imagem. A IA irá processá-la e ler a audiodescrição em voz alta para você.</p>
+        </header>
+
+        <main>
+            <section class="card">
+                <div class="form-group">
+                    <label for="imgUpload">Selecione uma imagem do seu dispositivo:</label>
+                    <input type="file" id="imgUpload" accept="image/*">
+                </div>
+
+                <img id="preview" alt="Pré-visualização da imagem enviada">
+
+                <button id="btnAnalyze" class="btn">🖼️ Analisar Imagem e Ouvir Audiodescrição</button>
+                <button id="btnViewImage" class="btn btn-view">👁️ Ver Imagem em Tela Cheia</button>
+
+                <div class="status-box" id="resultBox" aria-live="polite">
+                    <strong>Audiodescrição da IA:</strong> Nenhuma imagem analisada ainda.
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        // COLE SUA CHAVE ABAIXO:
+        const GEMINI_API_KEY = "AQ.Ab8RN6I0JESqnVyNYBxZHIWA9jvunbHeuk0OA-EU3gMjPihxXQ";
+
+        const imgUpload = document.getElementById('imgUpload');
+        const preview = document.getElementById('preview');
+        const btnAnalyze = document.getElementById('btnAnalyze');
+        const btnViewImage = document.getElementById('btnViewImage');
+        const resultBox = document.getElementById('resultBox');
+
+        let currentImageObjectURL = null;
+
+        imgUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                if (currentImageObjectURL) URL.revokeObjectURL(currentImageObjectURL);
+                currentImageObjectURL = URL.createObjectURL(file);
+                
+                preview.src = currentImageObjectURL;
+                preview.style.display = 'block';
+                btnViewImage.style.display = 'block';
+            }
+        });
+
+        btnViewImage.addEventListener('click', () => {
+            if (currentImageObjectURL) {
+                window.open(currentImageObjectURL, '_blank');
+            }
+        });
+
+        function speak(text) {
+            if (!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'pt-BR';
+            utterance.rate = 1.0;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result.split(',')[1]);
+                reader.onerror = error => reject(error);
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function chamarGemini(file, modelName) {
+            const base64Data = await fileToBase64(file);
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${GEMINI_API_KEY}`;
+
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{
+                        parts: [
+                            { text: "Faça uma audiodescrição detalhada e acessível em português desta imagem para uma pessoa com deficiência visual. Descreva os elementos principais e cores em até 3 frases." },
+                            { inline_data: { mime_type: file.type, data: base64Data } }
+                        ]
+                    }]
+                })
+            });
+
+            const data = await response.json();
+            return { ok: response.ok, data };
+        }
+
+        btnAnalyze.addEventListener('click', async () => {
+            const file = imgUpload.files[0];
+
+            if (!GEMINI_API_KEY) {
+                const msg = "Insira a chave da API no código.";
+                resultBox.innerHTML = `<strong>Aviso:</strong> ${msg}`;
+                speak(msg);
+                return;
+            }
+
+            if (!file) {
+                const msg = "Por favor, anexe uma imagem primeiro.";
+                resultBox.innerHTML = `<strong>Aviso:</strong> ${msg}`;
+                speak(msg);
+                return;
+            }
+
+            const loadingMsg = "Analisando a imagem. Aguarde um instante...";
+            resultBox.innerHTML = `<strong>Status:</strong> ${loadingMsg}`;
+            speak(loadingMsg);
+            btnAnalyze.disabled = true;
+
+            try {
+    // Usa APENAS o modelo exigido pela sua chave na API
+    let res = await chamarGemini(file, 'gemini-3.6-flash');
+
+    if (res.ok && res.data.candidates && res.data.candidates[0].content.parts[0].text) {
+        const description = res.data.candidates[0].content.parts[0].text;
+        resultBox.innerHTML = `<strong>Audiodescrição:</strong> ${description}`;
+        speak("Audiodescrição gerada: " + description);
+    } else if (res.data.error) {
+        throw new Error(res.data.error.message || "Erro na API");
+    } else {
+        throw new Error("Resposta inesperada da API.");
+    }
+} catch (error) {
+    console.error(error);
+    resultBox.innerHTML = `<strong>Erro:</strong> ${error.message}`;
+    speak("Ocorreu um erro ao processar a imagem.");
+} finally {
+    btnAnalyze.disabled = false;
+}
+        });
+    </script>
+</body>
+</html>
