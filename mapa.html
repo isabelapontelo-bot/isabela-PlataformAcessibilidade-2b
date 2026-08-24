@@ -50,7 +50,7 @@
         }
         .form-group { margin-bottom: 20px; }
         label { display: block; font-size: 1.2rem; font-weight: bold; margin-bottom: 10px; color: var(--accent-yellow); }
-        input[type="text"] {
+        input[type="text"], input[type="password"] {
             width: 100%;
             padding: 15px;
             background: #0f172a;
@@ -74,6 +74,7 @@
         .btn-start { background: var(--accent-green); }
         .btn-stop { background: var(--accent-red); color: #fff; }
         .btn:focus { outline: 4px solid var(--focus-ring); }
+        .btn:disabled { opacity: 0.6; cursor: not-allowed; }
         .status-box {
             background: #0f172a;
             border-left: 6px solid var(--accent-blue);
@@ -94,6 +95,13 @@
 
         <main>
             <section class="card">
+                <!-- Campo para a Chave de API dinamicamente via localStorage -->
+                <div class="form-group">
+                    <label for="apiKeyInput">Informe sua Chave API Gemini:</label>
+                    <input type="password" id="apiKeyInput" placeholder="Cole sua chave aqui..." 
+                           oninput="localStorage.setItem('GEMINI_KEY', this.value.trim())">
+                </div>
+
                 <div class="form-group">
                     <label for="origin">1. Onde você está agora? (Opcional, preenche via GPS)</label>
                     <input type="text" id="origin" placeholder="Ex: Centro de Ubiratã, Avenida Brasil, etc.">
@@ -117,8 +125,7 @@
     </div>
 
     <script>
-        const GEMINI_API_KEY = "AQ.Ab8RN6I0JESqnVyNYBxZHIWA9jvunbHeuk0OA-EU3gMjPihxXQ";
-
+        const apiKeyInput = document.getElementById('apiKeyInput');
         const originInput = document.getElementById('origin');
         const destinationInput = document.getElementById('destination');
         const btnStart = document.getElementById('btnStart');
@@ -127,6 +134,14 @@
 
         let watchId = null;
         let isNavigating = false;
+
+        // Recupera a chave salva no navegador ao abrir a página
+        window.addEventListener('DOMContentLoaded', () => {
+            const chaveSalva = localStorage.getItem('GEMINI_KEY');
+            if (chaveSalva && apiKeyInput) {
+                apiKeyInput.value = chaveSalva;
+            }
+        });
 
         function speak(text) {
             window.speechSynthesis.cancel();
@@ -149,8 +164,17 @@
         async function updateRouteWithAI(currentAddress, destination) {
             if (!isNavigating) return;
 
-            // Endpoint atualizado explicitamente para gemini-3.6-flash
-            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${GEMINI_API_KEY}`;
+            const currentApiKey = apiKeyInput.value.trim() || localStorage.getItem('GEMINI_KEY');
+
+            if (!currentApiKey) {
+                const msg = "Por favor, informe sua chave de API no campo indicado no topo da página.";
+                resultBox.innerHTML = `<strong>Aviso:</strong> ${msg}`;
+                speak(msg);
+                return;
+            }
+
+            // Modelo mantido na versão estável da sua chave
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${currentApiKey}`;
             
             const prompt = `Você é um assistente de navegação acessível na cidade de Ubiratã - PR. 
             O usuário está atualmente em ou próximo de: "${currentAddress}".
@@ -188,6 +212,14 @@
         btnStart.addEventListener('click', async () => {
             const destination = destinationInput.value.trim();
             let manualOrigin = originInput.value.trim();
+            const currentApiKey = apiKeyInput.value.trim() || localStorage.getItem('GEMINI_KEY');
+
+            if (!currentApiKey) {
+                const msg = "Por favor, informe sua chave de API antes de iniciar.";
+                resultBox.innerHTML = `<strong>Aviso:</strong> ${msg}`;
+                speak(msg);
+                return;
+            }
 
             if (!destination) {
                 const msg = "Por favor, informe seu destino antes de iniciar.";
